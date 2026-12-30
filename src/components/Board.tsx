@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../state/store'
+import { useHashParam } from '../state/hash'
 import type { Day, DayStatus } from '../lib/challenge'
-import { inr, pct } from '../lib/money'
+import { inr, paise, pct } from '../lib/money'
 import { monthLabel, weekday } from '../lib/dates'
 import { Segmented, Select } from './ui'
 import { Tile } from './Tile'
@@ -16,16 +17,17 @@ export function matches(d: Day, query: string) {
   const num = q.replace(/[^\d.]/g, '')
   if (!num) return false
   if (q.startsWith('day')) return d.day === Number(num)
-  if (q.startsWith('₹') || q.startsWith('rs')) return d.target === Number(num) * 100
-  return d.day === Number(num) || d.target === Number(num) * 100
+  if (q.startsWith('₹') || q.startsWith('rs')) return d.target === paise(Number(num))
+  return d.day === Number(num) || d.target === paise(Number(num))
 }
 
 export function Board({ fresh, onOpen, onPick }: { fresh: number | null; onOpen: (day: number) => void; onPick: () => void }) {
   const { days, months, today, summary } = useStore()
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [sort, setSort] = useState<Sort>('day')
-  const [view, setView] = useState<'tiles' | 'calendar'>('tiles')
+  const [filter, setFilter] = useHashParam<Filter>('status', ['all', 'pending', 'partial', 'saved'], 'all')
+  const [sort, setSort] = useHashParam<Sort>('sort', ['day', 'low', 'high'], 'day')
+  const [view, setView] = useHashParam<'tiles' | 'calendar'>('view', ['tiles', 'calendar'], 'tiles')
+  const [active, setActive] = useState<number | null>(null)
 
   const shown = useMemo(() => {
     const list = days.filter((d) => (filter === 'all' || d.status === filter) && matches(d, query))
@@ -33,11 +35,38 @@ export function Board({ fresh, onOpen, onPick }: { fresh: number | null; onOpen:
   }, [days, filter, query, sort])
   // Low to high is the same order as the days, so it drops the month headings to show one run of amounts.
   const grouped = sort === 'day' || view === 'calendar'
-  const tile = (d: Day) => <Tile key={d.day} d={d} isToday={d.date === today} fresh={fresh === d.day} onOpen={onOpen} />
+  // One Tab stop for the whole board: the arrow keys move between tiles from there.
+  const stop = shown.find((d) => d.day === active) ?? shown.find((d) => d.date === today) ?? shown[0]
+  const onKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    const from = (e.target as HTMLElement).closest<HTMLElement>('.tile')
+    if (!from || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>('.tile')]
+    const i = tiles.indexOf(from)
+    let to: HTMLElement | undefined
+    if (e.key === 'ArrowLeft') to = tiles[i - 1]
+    else if (e.key === 'ArrowRight') to = tiles[i + 1]
+    else if (e.key === 'Home') to = tiles[0]
+    else if (e.key === 'End') to = tiles.at(-1)
+    else {
+      // The nearest tile in the next row up or down, whatever the width or month break.
+      const a = from.getBoundingClientRect()
+      const down = e.key === 'ArrowDown'
+      const list = down ? tiles.slice(i + 1) : tiles.slice(0, i).reverse()
+      const row = list.find((t) => (down ? t.getBoundingClientRect().top > a.top + 1 : t.getBoundingClientRect().top < a.top - 1))?.getBoundingClientRect().top
+      to = list.filter((t) => row !== undefined && Math.abs(t.getBoundingClientRect().top - row) < 1)
+        .sort((x, y) => Math.abs(x.getBoundingClientRect().left - a.left) - Math.abs(y.getBoundingClientRect().left - a.left))[0]
+    }
+    if (to) {
+      setActive(Number(to.id.slice(4)))
+      to.focus()
+    }
+  }
+  const tile = (d: Day) => <Tile key={d.day} tabIndex={d === stop ? 0 : -1} d={d} isToday={d.date === today} fresh={fresh === d.day} onOpen={onOpen} />
   const goToday = () => document.getElementById(`day-${days.find((d) => d.date === today)?.day}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 
   return (
-    <section className="board" aria-labelledby="board-title">
+    <section className="board" aria-labelledby="board-title" onKeyDown={onKey}>
       <div className="board-head">
         <h2 id="board-title">All {days.length} days</h2>
         <div className="board-buttons">
@@ -66,7 +95,7 @@ export function Board({ fresh, onOpen, onPick }: { fresh: number | null; onOpen:
           <button className="link" onClick={() => { setQuery(''); setFilter('all') }}>Clear search and filters</button>
         </p>
       )}
-      {shown.length === 0 && <p className="empty">No days match. Try a day from 1 to {days.length}, or an amount that is a multiple of ₹10.</p>}
+      {shown.length === 0 && <p className="empty">No days match. Try a day from 1 to {days.length}, or an amount from {inr(days[0].target)} to {inr(days[days.length - 1].target)}.</p>}
       {!grouped && <div className="tiles">{shown.map(tile)}</div>}
       {grouped && months.map((m) => {
         const list = shown.filter((d) => d.month === m.key).sort((a, b) => a.day - b.day)

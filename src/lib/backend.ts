@@ -1,5 +1,5 @@
 import type { AppData, Challenge, Fund, NavEntry, Tx } from './types'
-import { EMPTY } from './types'
+import { DEFAULT_PLAN, EMPTY } from './types'
 import { parseBackup, toBackup } from './backup'
 import { supabase } from './supabase'
 
@@ -41,9 +41,14 @@ export function deviceBackend(): Backend {
   }
 }
 
+const isDefault = (c: Challenge) => c.start_amount === DEFAULT_PLAN.start_amount && c.increment === DEFAULT_PLAN.increment
+
 const explain = (e: { message: string; code?: string }) => {
   if (e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42P01') {
     return new Error("The database tables haven't been created yet. Run the file in supabase/migrations on your Supabase project.")
+  }
+  if (e.code === 'PGRST204' || e.code === '42703') {
+    return new Error('Custom amounts need a database update. Run the newest file in supabase/migrations on your Supabase project.')
   }
   if (/fetch|network/i.test(e.message)) return new Error("Couldn't reach the server. Check your connection and try again.")
   return new Error(e.message)
@@ -69,19 +74,36 @@ export function accountBackend(): Backend {
     kind: 'account',
     async load() {
       const [challenge, funds, transactions, navs] = await Promise.all([
-        supabase.from('mc_challenges').select('start_date,duration').maybeSingle(),
+        supabase.from('mc_challenges').select('*').maybeSingle(),
         all<Fund>('mc_funds', 'id,name,category'),
         all<Tx>('mc_transactions', 'id,type,date,amount,day_number,fund_id,nav,units,note,created_at'),
         all<NavEntry>('mc_nav_entries', 'id,fund_id,date,nav'),
       ])
       if (challenge.error) throw explain(challenge.error)
-      return { challenge: challenge.data as Challenge | null, funds, transactions, navs }
+      const c = challenge.data
+      const plan: Challenge | null = c && {
+        start_date: c.start_date, duration: c.duration,
+        start_amount: c.start_amount ?? DEFAULT_PLAN.start_amount, increment: c.increment ?? DEFAULT_PLAN.increment,
+      }
+      return { challenge: plan, funds, transactions, navs }
     },
-    saveChallenge: (c) => run(supabase.from('mc_challenges').upsert({ ...c, updated_at: new Date().toISOString() })),
+    async saveChallenge(c) {
+      const { start_amount, increment, ...dates } = c
+      const base = { ...dates, updated_at: new Date().toISOString() }
+      const { error } = await supabase.from('mc_challenges').upsert({ ...base, start_amount, increment })
+      if (!error) return
+      // A database without the amounts update still works for the standard plan.
+      if (error.code === 'PGRST204' && isDefault(c)) return run(supabase.from('mc_challenges').upsert(base))
+      throw explain(error)
+    },
     addFund: (f) => run(supabase.from('mc_funds').insert(f)),
     putTx: (t) => run(supabase.from('mc_transactions').upsert(t)),
     removeTx: (ids) => run(supabase.from('mc_transactions').delete().in('id', ids)),
     putNav: (n) => run(supabase.from('mc_nav_entries').upsert(n, { onConflict: 'user_id,fund_id,date' })),
-    replaceAll: (next) => run(supabase.rpc('mc_replace_all', { payload: next })),
+    async replaceAll(next) {
+      // An older mc_replace_all would silently drop custom amounts, so make sure the columns exist first.
+      if (next.challenge && !isDefault(next.challenge)) await run(supabase.from('mc_challenges').select('start_amount').limit(1))
+      await run(supabase.rpc('mc_replace_all', { payload: next }))
+    },
   }
 }

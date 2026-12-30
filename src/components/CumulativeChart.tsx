@@ -3,6 +3,14 @@ import type { MonthRow } from '../lib/challenge'
 import { compactInr, inr } from '../lib/money'
 import { monthLabel, monthShortLabel } from '../lib/dates'
 
+/** Round-numbered grid lines, about four of them, for any total. */
+function niceTicks(max: number) {
+  const rough = max / 4
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * power).find((s) => s >= rough)!
+  return Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step)
+}
+
 const PAD = { l: 52, r: 16, t: 14, b: 28 }
 
 /** Running total saved against the running target, by challenge month. */
@@ -23,7 +31,7 @@ export function CumulativeChart({ months, thisMonth }: { months: MonthRow[]; thi
   // The saved line stops at the latest month that has happened or has money in it.
   const last = months.reduce((n, m, i) => (m.saved > 0 || m.key <= thisMonth ? i : n), 0)
   const saved = months.slice(0, last + 1)
-  const ticks = [0, 2, 4, 6].map((lakh) => lakh * 100_000 * 100)
+  const ticks = niceTicks(max)
   const every = w < 520 ? 2 : 1
   const m = at === null ? null : months[at]
   const move = (e: React.PointerEvent) => {

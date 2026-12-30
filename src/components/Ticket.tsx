@@ -19,15 +19,17 @@ function paintFoil(canvas: HTMLCanvasElement) {
   canvas.height = h * dpr
   const g = canvas.getContext('2d')!
   g.scale(dpr, dpr)
+  const css = getComputedStyle(canvas)
+  const token = (name: string) => css.getPropertyValue(name)
   const foil = g.createLinearGradient(0, 0, w, h)
-  for (const [at, c] of [[0, '#84868a'], [0.35, '#a9abae'], [0.5, '#bcbec0'], [0.65, '#9c9ea2'], [1, '#7b7d81']] as const) foil.addColorStop(at, c)
+  for (const [at, c] of [[0, '--silver-2'], [0.35, '--silver-3'], [0.5, '--silver-4'], [0.65, '--silver-3'], [1, '--silver-1']] as const) foil.addColorStop(at, token(c))
   g.fillStyle = foil
   g.fillRect(0, 0, w, h)
   // Printed rupee pattern, like the security print on a real card.
-  g.fillStyle = 'rgba(40, 42, 46, .13)'
+  g.fillStyle = token('--silver-print')
   g.font = "500 13px 'Anek Latin Variable', sans-serif"
   for (let y = 0; y < h / 18 + 1; y++) for (let x = 0; x < w / 22 + 1; x++) g.fillText('₹', x * 22 + (y % 2) * 11 - 4, y * 18 + 6)
-  g.fillStyle = '#2b2d30'
+  g.fillStyle = token('--silver-ink')
   g.font = "500 16px 'Anek Latin Variable', sans-serif"
   g.textAlign = 'center'
   g.textBaseline = 'middle'

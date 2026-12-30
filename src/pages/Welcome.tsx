@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useStore } from '../state/store'
-import type { AppData, Challenge } from '../lib/types'
-import { defaultStart, isIsoDate } from '../lib/dates'
+import { DEFAULT_PLAN, type AppData } from '../lib/types'
+import { defaultStart } from '../lib/dates'
 import { deviceBackend } from '../lib/backend'
 import { DEFAULT_REMINDER, saveEmailReminder } from '../lib/emailReminder'
 import { useToast } from '../components/Toast'
 import { Field, FormError } from '../components/ui'
-import { ChallengeFields } from './Settings'
+import { ChallengeFields, readPlan, toDraft, type PlanDraft } from './Settings'
 
 const Mark = () => <img src="/icon.svg" width="44" height="44" alt="" />
 
@@ -52,7 +52,7 @@ export function SignIn({ onDevice }: { onDevice: () => void }) {
     <main className="welcome">
       <Mark />
       <h1>365-Day Money Challenge</h1>
-      <p className="sub">₹10 on day 1, ₹20 on day 2, ₹3,650 on day 365. Save the days in any order and finish with ₹6,67,950.</p>
+      <p className="sub">Start at ₹10 and add ₹10 a day to finish with ₹6,67,950, or set your own amounts. Save the days in any order.</p>
       <form className="panel" onSubmit={submit} noValidate>
         <h2>{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create an account' : 'Reset your password'}</h2>
         <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} />
@@ -66,7 +66,7 @@ export function SignIn({ onDevice }: { onDevice: () => void }) {
           {mode !== 'reset' && <button type="button" className="link" onClick={() => go('reset')}>Forgot password</button>}
         </p>
       </form>
-      <button className="link" onClick={onDevice}>Use it on this device without an account</button>
+      <button className="link" onClick={onDevice}>Use without an account</button>
     </main>
   )
 }
@@ -95,7 +95,7 @@ export function NewPassword({ onDone }: { onDone: () => void }) {
 
 export function Setup({ onLeave }: { onLeave: () => void }) {
   const { saveChallenge, replaceAll, kind } = useStore()
-  const [c, setC] = useState<Challenge>({ start_date: defaultStart(), duration: 365 })
+  const [c, setC] = useState<PlanDraft>(() => toDraft({ start_date: defaultStart(), duration: 365, ...DEFAULT_PLAN }))
   const [error, setError] = useState<string | null>(null)
   const [local, setLocal] = useState<AppData | null>(null)
   const [looked, setLooked] = useState(false)
@@ -111,18 +111,19 @@ export function Setup({ onLeave }: { onLeave: () => void }) {
   return (
     <main className="welcome">
       <Mark />
-      <h1>When does your challenge start?</h1>
-      <p className="sub">Day 1 is ₹10, and each day after that is ₹10 more. You can change the date later.</p>
+      <h1>Set up your challenge</h1>
+      <p className="sub">Choose when it starts, what day 1 costs and how much each day adds. You can change this later.</p>
       <form className="panel" onSubmit={(e) => {
         e.preventDefault()
-        if (!isIsoDate(c.start_date)) return setError('Choose a start date.')
-        const problem = saveChallenge(c)
+        const plan = readPlan(c)
+        if (typeof plan === 'string') return setError(plan)
+        const problem = saveChallenge(plan)
         setError(problem)
         if (!problem) startReminder()
       }}>
-        <ChallengeFields value={c} onChange={setC} />
+        <ChallengeFields value={c} onChange={(next) => { setC(next); setError(null) }} />
         {kind === 'account' && (
-          <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} /><span>Email me at 6 PM on days I haven't saved</span></label>
+          <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} /><span>Email me at 6 PM on days I haven’t saved</span></label>
         )}
         <FormError>{error}</FormError>
         <button className="btn primary block">Start the challenge</button>

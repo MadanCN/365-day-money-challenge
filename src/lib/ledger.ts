@@ -1,4 +1,4 @@
-import type { AppData, Fund, Tx } from './types'
+import { DEFAULT_PLAN, type AppData, type Fund, type Tx } from './types'
 import { inr, paise, fmtUnits } from './money'
 import { longDate } from './dates'
 import { targetFor } from './challenge'
@@ -137,7 +137,8 @@ export function checkLedger(data: AppData): string | null {
   const held = new Map<string, number>()
   const perDay = new Map<number, number>()
   const names = new Map(data.funds.map((f) => [f.id, f.name]))
-  const duration = data.challenge?.duration ?? 365
+  const plan = data.challenge ?? { duration: 365, ...DEFAULT_PLAN }
+  const duration = plan.duration
   const sorted = [...data.transactions].sort(byTime)
   for (let i = 0; i < sorted.length; i++) {
     const t = sorted[i]
@@ -146,7 +147,8 @@ export function checkLedger(data: AppData): string | null {
       const day = t.day_number!
       if (day > duration) return `Day ${day} has savings recorded, but the challenge would only have ${duration} days.`
       const total = (perDay.get(day) ?? 0) + amount
-      if (total > targetFor(day)) return `Day ${day} needs ${inr(targetFor(day))} in total. This would make it ${inr(total)}.`
+      const target = targetFor(day, plan)
+      if (total > target) return `Day ${day} needs ${inr(target)} in total. This would make it ${inr(total)}.`
       perDay.set(day, total)
       cash += amount
     } else if (t.type === 'withdrawal') {

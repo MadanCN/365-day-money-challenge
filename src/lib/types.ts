@@ -5,7 +5,13 @@ export type FundCategory = 'Liquid' | 'Overnight' | 'Other'
 export interface Challenge {
   start_date: string
   duration: 365 | 366
+  /** Rupees to save on day 1. */
+  start_amount: number
+  /** Rupees added each day after that. Zero means the same amount every day. */
+  increment: number
 }
+
+export const DEFAULT_PLAN = { start_amount: 10, increment: 10 } as const
 
 export interface Fund {
   id: string

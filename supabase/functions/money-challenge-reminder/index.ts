@@ -6,11 +6,11 @@ const APP_URL = Deno.env.get('MC_APP_URL') ?? 'https://365-day-money-challenge.v
 const FROM = Deno.env.get('MC_FROM') ?? '365-Day Money Challenge <reminders@thinkinproducts.com>'
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
-interface Due { user_id: string; email: string; local_date: string; day_number: number; day_saved: number; total_saved: number }
+interface Due { user_id: string; email: string; local_date: string; day_number: number; day_target?: number; day_saved: number; total_saved: number }
 const inr = (n: number) => '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n)
 
 function message(d: Due) {
-  const left = d.day_number * 10 - Number(d.day_saved)
+  const left = Number(d.day_target ?? d.day_number * 10) - Number(d.day_saved)
   const today = left > 0
     ? `Today is day ${d.day_number}, which needs ${inr(left)}${Number(d.day_saved) > 0 ? ' more' : ''}. If that doesn't suit you, pick any other open day.`
     : `Today's day ${d.day_number} is already done, so any other open day will do.`

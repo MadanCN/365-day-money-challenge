@@ -15,6 +15,7 @@ export const inr = (p: number) => {
 export const signedInr = (p: number) => (p > 0 ? '+' : '') + inr(p)
 export const compactInr = (p: number) => {
   const r = p / 100
+  if (r >= 10_000_000) return `₹${+(r / 10_000_000).toFixed(1)}Cr`
   if (r >= 100_000) return `₹${+(r / 100_000).toFixed(1)}L`
   if (r >= 1000) return `₹${+(r / 1000).toFixed(1)}K`
   return `₹${Math.round(r)}`

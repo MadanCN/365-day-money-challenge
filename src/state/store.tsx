@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppData, Challenge, Fund, NavEntry, Tx } from '../lib/types'
+import { DEFAULT_PLAN, type AppData, type Challenge, type Fund, type NavEntry, type Tx } from '../lib/types'
 import type { Backend } from '../lib/backend'
 import { buildDays, buildMonths, summarise, type Day, type MonthRow, type Summary } from '../lib/challenge'
 import { buildPortfolio, checkLedger, type Portfolio } from '../lib/ledger'
+import { inr } from '../lib/money'
 import { today as readToday } from '../lib/dates'
 import { useToast } from '../components/Toast'
 
@@ -30,7 +31,7 @@ export const useStore = () => {
   return s
 }
 
-const PLACEHOLDER: Challenge = { start_date: '2027-01-01', duration: 365 }
+const PLACEHOLDER: Challenge = { start_date: '2027-01-01', duration: 365, ...DEFAULT_PLAN }
 
 function useToday() {
   const [now, setNow] = useState(readToday)
@@ -118,6 +119,8 @@ export function StoreProvider({ backend, initial, children }: { backend: Backend
       },
       saveChallenge(c: Challenge) {
         const next = { ...latest.current, challenge: c }
+        const over = buildDays(c, next.transactions).find((d) => d.saved > d.target)
+        if (over) return `Day ${over.day} already has ${inr(over.saved)} saved, but its new target would be ${inr(over.target)}. Choose larger amounts, or lower that saving first.`
         return attempt(next, () => backend.saveChallenge(c, next))
       },
       addFund(f: Fund) {

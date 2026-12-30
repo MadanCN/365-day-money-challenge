@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import type { TxType } from '../lib/types'
+import { useHashParam } from '../state/hash'
 import { useStore } from '../state/store'
 import { download, toCsv } from '../lib/backup'
 import { Segmented } from '../components/ui'
@@ -7,7 +7,7 @@ import { TxList } from '../components/TxList'
 
 export function Transactions() {
   const { data, today } = useStore()
-  const [type, setType] = useState<TxType | 'all'>('all')
+  const [type, setType] = useHashParam<TxType | 'all'>('type', ['all', 'saving', 'invest', 'redeem', 'withdrawal'], 'all')
   const rows = data.transactions.filter((t) => type === 'all' || t.type === type)
   return (
     <>

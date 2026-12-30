@@ -3,6 +3,7 @@ import type { Tx } from '../lib/types'
 import { useStore } from '../state/store'
 import { inr, parsePositive, paise, rupees } from '../lib/money'
 import { fullDate, isIsoDate, shortDate } from '../lib/dates'
+import { DateField } from './DateField'
 import { Dialog, Field, FormError, Meter } from './ui'
 import { useToast } from './Toast'
 
@@ -98,7 +99,7 @@ export function DayDialog({ day, onClose, onSaved }: { day: number; onClose: () 
             hint={`Up to ${inr(room)}. A smaller amount is kept as a partial saving.`}
           />
           <div className="two">
-            <Field label="Date saved" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+            <DateField label="Date saved" value={date} max={today} onChange={(d) => { setDate(d); setError(null) }} />
             <Field label="Note (optional)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
           </div>
           <FormError>{error}</FormError>

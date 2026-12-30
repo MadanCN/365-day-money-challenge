@@ -15,15 +15,16 @@ const STROKES = [
 ]
 const LABEL = { pending: 'Pending', partial: 'Partially saved', saved: 'Saved' } as const
 
-interface Props { d: Day; isToday: boolean; fresh: boolean; onOpen: (day: number) => void }
+interface Props { d: Day; isToday: boolean; fresh: boolean; tabIndex: number; onOpen: (day: number) => void }
 
-export const Tile = memo(function Tile({ d, isToday, fresh, onOpen }: Props) {
+export const Tile = memo(function Tile({ d, isToday, fresh, tabIndex, onOpen }: Props) {
   // A partial tile is scratched exactly as far as the share of its amount that has been saved.
   const share = Math.min(1, d.saved / d.target) * 100
   return (
     <button
       id={`day-${d.day}`}
       className={`tile ${d.status}${isToday ? ' is-today' : ''}${fresh ? ' fresh' : ''}`}
+      tabIndex={tabIndex}
       onClick={() => onOpen(d.day)}
       aria-label={`Day ${d.day}, ${shortDate(d.date)}${isToday ? ', today' : ''}: ${inr(d.target)}, ${LABEL[d.status]}${d.saved ? `, ${inr(d.saved)} saved` : ''}`}
     >

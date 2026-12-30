@@ -2,27 +2,62 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../state/store'
 import { EMPTY, type AppData, type Challenge } from '../lib/types'
 import { download, parseBackup, toBackup, toCsv } from '../lib/backup'
-import { addDays, isIsoDate, longDate, yearSpan } from '../lib/dates'
-import { inr } from '../lib/money'
-import { totalTarget } from '../lib/challenge'
+import { addDays, isIsoDate, longDate, monthLabel, writtenDate, yearSpan } from '../lib/dates'
+import { inr, paise, parsePositive } from '../lib/money'
+import { buildDays, buildMonths, MAX_INCREMENT, MAX_START, targetFor, totalTarget } from '../lib/challenge'
+import { DateField } from '../components/DateField'
 import { Confirm, Field, FormError } from '../components/ui'
 import { useToast } from '../components/Toast'
 import type { Reminder } from '../state/reminder'
 import { DEFAULT_REMINDER, loadEmailReminder, saveEmailReminder, type EmailReminder } from '../lib/emailReminder'
 
-/** Start date plus the leap-day choice, shared by first-time setup and settings. */
-export function ChallengeFields({ value, onChange }: { value: Challenge; onChange: (c: Challenge) => void }) {
-  const ok = isIsoDate(value.start_date)
-  const leap = ok && yearSpan(value.start_date) === 366
+/** What the form holds while it is being typed; amounts stay text until they are checked. */
+export interface PlanDraft { start_date: string; duration: 365 | 366; start_amount: string; increment: string }
+export const toDraft = (c: Challenge): PlanDraft => ({ ...c, start_amount: String(c.start_amount), increment: String(c.increment) })
+
+/** Turns the form into a challenge, or says what needs fixing. */
+export function readPlan(d: PlanDraft): Challenge | string {
+  if (!isIsoDate(d.start_date)) return 'Choose a start date.'
+  const start_amount = parsePositive(d.start_amount, 2)
+  if (start_amount === null || start_amount > MAX_START) return `Enter a first amount above zero, up to ${inr(paise(MAX_START))}.`
+  const zero = /^0*(\.0{0,2})?$/.test(d.increment.trim()) && /0/.test(d.increment)
+  const increment = zero ? 0 : parsePositive(d.increment, 2)
+  if (increment === null || increment > MAX_INCREMENT) return `Enter a daily increase from ₹0 to ${inr(paise(MAX_INCREMENT))}.`
+  return { start_date: d.start_date, duration: d.duration, start_amount, increment }
+}
+
+/** What the plan adds up to, printed on a ticket. The months matter most: the last ones ask for the most money. */
+function PlanTicket({ plan, duration }: { plan: Challenge | null; duration: number }) {
+  const months = plan ? buildMonths(buildDays(plan, [])).filter((m) => m.days >= 28) : []
+  const first = months[0]
+  const last = months.at(-1)
+  return (
+    <div className="plan-ticket" aria-live="polite">
+      <p>Saved after {duration} days</p>
+      <strong>{plan ? inr(totalTarget(plan)) : '–'}</strong>
+      <dl>
+        <div><dt>Day 1</dt><dd>{plan ? inr(targetFor(1, plan)) : '–'}</dd></div>
+        <div><dt>Day 2</dt><dd>{plan ? inr(targetFor(2, plan)) : '–'}</dd></div>
+        <div><dt>Day {duration}</dt><dd>{plan ? inr(targetFor(duration, plan)) : '–'}</dd></div>
+        <div><dt>{first ? monthLabel(first.key) : 'First month'}</dt><dd>{first ? inr(first.target) : '–'}</dd></div>
+        <div><dt>{last ? monthLabel(last.key) : 'Last month'}</dt><dd>{last ? inr(last.target) : '–'}</dd></div>
+      </dl>
+    </div>
+  )
+}
+
+/** Dates and amounts, with a live preview. Shared by first-time setup and settings. */
+export function ChallengeFields({ value, onChange }: { value: PlanDraft; onChange: (c: PlanDraft) => void }) {
+  const plan = readPlan(value)
+  const ok = typeof plan !== 'string'
+  const dated = isIsoDate(value.start_date)
+  const leap = dated && yearSpan(value.start_date) === 366
   return (
     <>
-      <Field
-        label="Start date" type="date" value={value.start_date} min="2000-01-01" max="2100-12-31"
-        onChange={(e) => {
-          const start_date = e.target.value
-          onChange({ start_date, duration: isIsoDate(start_date) && yearSpan(start_date) === 366 ? value.duration : 365 })
-        }}
-        hint={ok ? `Ends ${longDate(addDays(value.start_date, value.duration - 1))}. Total target ${inr(totalTarget(value.duration))}.` : 'Choose a date.'}
+      <DateField
+        label="Start date" value={value.start_date} min="2000-01-01" max="2100-12-31"
+        onChange={(start_date) => onChange({ ...value, start_date, duration: isIsoDate(start_date) && yearSpan(start_date) === 366 ? value.duration : 365 })}
+        hint={dated ? `Starts ${writtenDate(value.start_date)}, ends ${longDate(addDays(value.start_date, value.duration - 1))}` : 'Choose a date'}
       />
       {(leap || value.duration === 366) && (
         <label className="check">
@@ -30,6 +65,11 @@ export function ChallengeFields({ value, onChange }: { value: Challenge; onChang
           <span>Add a 366th day. This year has a 29 February, so 365 days end one day short of a full year.</span>
         </label>
       )}
+      <div className="two">
+        <Field label="First day’s amount" prefix="₹" inputMode="decimal" value={value.start_amount} onChange={(e) => onChange({ ...value, start_amount: e.target.value })} />
+        <Field label="Daily increase" prefix="₹" inputMode="decimal" value={value.increment} onChange={(e) => onChange({ ...value, increment: e.target.value })} />
+      </div>
+      <PlanTicket plan={ok ? plan : null} duration={value.duration} />
     </>
   )
 }
@@ -60,7 +100,7 @@ function EmailReminderPanel({ email }: { email: string }) {
       <h2>Email reminder</h2>
       <label className="check">
         <input type="checkbox" disabled={!r} checked={r?.enabled ?? false} onChange={(e) => void save({ ...(r ?? DEFAULT_REMINDER), enabled: e.target.checked })} />
-        <span>Email me when I haven't saved anything that day</span>
+        <span>Email me when I haven’t saved anything that day</span>
       </label>
       {r?.enabled && <Field label="Send at" type="time" value={r.send_at} onChange={(e) => e.target.value && void save({ ...r, send_at: e.target.value })} />}
       <p className="hint">Goes to {email}, once a day at most, and only while the challenge is running.</p>
@@ -72,15 +112,19 @@ function EmailReminderPanel({ email }: { email: string }) {
 export function Settings({ email, onLeave, reminder, setReminder }: {
   email: string | null; onLeave: () => void; reminder: Reminder; setReminder: (r: Reminder) => void
 }) {
-  const { data, saveChallenge, replaceAll, today, kind } = useStore()
+  const { data, days, saveChallenge, replaceAll, today, kind } = useStore()
   const toast = useToast()
-  const [draft, setDraft] = useState(data.challenge!)
+  const [draft, setDraft] = useState(() => toDraft(data.challenge!))
   const [error, setError] = useState<string | null>(null)
   const [restore, setRestore] = useState<AppData | null>(null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const changed = draft.start_date !== data.challenge!.start_date || draft.duration !== data.challenge!.duration
+  const plan = readPlan(draft)
+  const current = data.challenge!
+  const changed = typeof plan === 'string' || (Object.keys(plan) as (keyof Challenge)[]).some((k) => plan[k] !== current[k])
+  // Raising the amounts can reopen days that were complete, so say so before it happens.
+  const reopened = typeof plan === 'string' ? 0 : buildDays(plan, data.transactions).filter((d, i) => d.status === 'partial' && days[i]?.status === 'saved').length
   const backup = () => download(`money-challenge-backup-${today}.json`, 'application/json', toBackup(data))
 
   const toggleReminder = (on: boolean) => {
@@ -92,30 +136,31 @@ export function Settings({ email, onLeave, reminder, setReminder }: {
     <div className="settings">
       <h1>Settings</h1>
       <section className="panel">
-        <h2>Challenge dates</h2>
+        <h2>Challenge plan</h2>
         <form onSubmit={(e) => {
           e.preventDefault()
-          if (!isIsoDate(draft.start_date)) return setError('Choose a start date.')
-          const problem = saveChallenge(draft)
+          if (typeof plan === 'string') return setError(plan)
+          const problem = saveChallenge(plan)
           setError(problem)
-          if (!problem) toast({ text: 'Challenge dates saved.' })
+          if (!problem) toast({ text: 'Challenge plan saved', undo: () => { saveChallenge(current); setDraft(toDraft(current)) } })
         }}>
           <ChallengeFields value={draft} onChange={(c) => { setDraft(c); setError(null) }} />
           <p className="hint">Savings stay with their day number, so day 40 keeps its money even when its date moves.</p>
+          {reopened > 0 && <p className="notice" role="status">{reopened === 1 ? '1 completed day needs' : `${reopened} completed days need`} more under this plan and will show as partly saved. No savings are lost.</p>}
           <FormError>{error}</FormError>
-          <button className="btn primary" disabled={!changed}>Save dates</button>
+          <button className="btn primary" disabled={!changed}>Save plan</button>
         </form>
       </section>
       {kind === 'account' && email && <EmailReminderPanel email={email} />}
       <section className="panel">
         <h2>Reminder on this device</h2>
-        <label className="check"><input type="checkbox" checked={reminder.on} onChange={(e) => toggleReminder(e.target.checked)} /><span>Remind me when I haven't saved anything that day</span></label>
+        <label className="check"><input type="checkbox" checked={reminder.on} onChange={(e) => toggleReminder(e.target.checked)} /><span>Remind me when I haven’t saved anything that day</span></label>
         {reminder.on && <Field label="Remind me at" type="time" value={reminder.time} onChange={(e) => e.target.value && setReminder({ ...reminder, time: e.target.value })} />}
-        <p className="hint">Stored on this device only. It appears while the app is open in a tab; it can't reach you when the app is closed.</p>
+        <p className="hint">Stored on this device only. It appears while the app is open in a tab; it can’t reach you when the app is closed.</p>
       </section>
       <section className="panel">
         <h2>Your data</h2>
-        <p className="prose">A backup holds everything: dates, savings, funds, NAVs and history.</p>
+        <p className="prose">A backup holds everything: your plan, savings, funds, NAVs and history.</p>
         <div className="button-row">
           <button className="btn" onClick={backup}>Download backup</button>
           <button className="btn" onClick={() => file.current!.click()}>Restore backup</button>
@@ -142,7 +187,7 @@ export function Settings({ email, onLeave, reminder, setReminder }: {
       </section>
       {restore && (
         <Confirm title="Restore this backup?" action="Replace my data" onClose={() => setRestore(null)} onConfirm={() => {
-          replaceAll(restore); setDraft(restore.challenge!); setRestore(null); toast({ text: 'Backup restored.' })
+          replaceAll(restore); setDraft(toDraft(restore.challenge!)); setRestore(null); toast({ text: 'Backup restored.' })
         }}>
           <p>It has {restore.transactions.length} transactions and starts on {longDate(restore.challenge!.start_date)}.</p>
           <p>It replaces everything here now, including {data.transactions.length} transactions. Download a backup first if you want to keep them.</p>
@@ -150,7 +195,7 @@ export function Settings({ email, onLeave, reminder, setReminder }: {
       )}
       {resetting && (
         <Confirm title="Reset the challenge?" action="Delete everything" typeWord="RESET" onClose={() => setResetting(false)} onConfirm={() => replaceAll(EMPTY)}>
-          <p>This deletes {data.transactions.length} transactions and all fund records. It can't be undone.</p>
+          <p>This deletes {data.transactions.length} transactions and all fund records. It can’t be undone.</p>
           <p><button type="button" className="link" onClick={backup}>Download a backup first</button></p>
         </Confirm>
       )}

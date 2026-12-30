@@ -2,10 +2,14 @@ import type { Challenge, Tx } from './types'
 import { addDays, diffDays } from './dates'
 import { paise } from './money'
 
-export const STEP_PAISE = 1000 // ₹10
+export type Plan = Pick<Challenge, 'start_amount' | 'increment'>
+export const MAX_START = 100_000
+export const MAX_INCREMENT = 10_000
 
-export const targetFor = (day: number) => day * STEP_PAISE
-export const totalTarget = (duration: number) => (STEP_PAISE * duration * (duration + 1)) / 2
+/** First amount + (day − 1) × daily increase, in paise. */
+export const targetFor = (day: number, p: Plan) => paise(p.start_amount) + (day - 1) * paise(p.increment)
+export const totalTarget = (c: Plan & Pick<Challenge, 'duration'>) =>
+  c.duration * paise(c.start_amount) + (paise(c.increment) * c.duration * (c.duration - 1)) / 2
 
 export type DayStatus = 'pending' | 'partial' | 'saved'
 
@@ -27,7 +31,7 @@ export function buildDays(c: Challenge, txs: Tx[]): Day[] {
   return Array.from({ length: c.duration }, (_, i) => {
     const day = i + 1
     const date = addDays(c.start_date, i)
-    const target = targetFor(day)
+    const target = targetFor(day, c)
     const s = saved.get(day) ?? 0
     return { day, date, month: date.slice(0, 7), target, saved: s, status: s >= target ? 'saved' : s > 0 ? 'partial' : 'pending' }
   })
@@ -77,7 +81,7 @@ export interface Summary {
 
 export function summarise(days: Day[], txs: Tx[], c: Challenge, now: string): Summary {
   const count = (s: DayStatus) => days.filter((d) => d.status === s).length
-  const target = totalTarget(c.duration)
+  const target = totalTarget(c)
   const saved = days.reduce((n, d) => n + d.saved, 0)
   const first = txs.filter((t) => t.type === 'saving').reduce((m, t) => (t.date < m ? t.date : m), c.start_date)
   const averageDays = Math.min(Math.max(diffDays(first, now) + 1, 0), c.duration)

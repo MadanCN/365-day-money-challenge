@@ -5,6 +5,8 @@ import { accountBackend, deviceBackend } from './lib/backend'
 import { supabase } from './lib/supabase'
 import { StoreProvider, useStore } from './state/store'
 import { useReminder, useReminderDue } from './state/reminder'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { Skeleton } from './components/Skeleton'
 import { Challenge } from './pages/Challenge'
 import { Months } from './pages/Months'
 import { Investments } from './pages/Investments'
@@ -22,7 +24,7 @@ const ICONS: Record<Page, string> = {
   settings: 'M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4',
 }
 const readPage = (): Page => {
-  const h = window.location.hash.slice(1)
+  const h = window.location.hash.slice(1).split('?')[0]
   return h in PAGES ? (h as Page) : 'challenge'
 }
 
@@ -54,11 +56,13 @@ function Shell({ email, onLeave }: { email: string | null; onLeave: () => void }
       </header>
       <main className="page">
         {due && <div className="banner"><span>Nothing saved yet today. Any amount from the board will do.</span><button className="link" onClick={dismiss}>Dismiss for today</button></div>}
+        <ErrorBoundary key={page}>
         {page === 'challenge' && <Challenge />}
         {page === 'months' && <Months />}
         {page === 'investments' && <Investments />}
         {page === 'transactions' && <Transactions />}
         {page === 'settings' && <Settings email={email} onLeave={onLeave} reminder={reminder} setReminder={setReminder} />}
+        </ErrorBoundary>
       </main>
     </>
   )
@@ -111,12 +115,12 @@ export default function App() {
   if (failed) {
     return (
       <main className="welcome">
-        <h1>Your data couldn't be loaded</h1>
+        <h1>Your data couldn’t be loaded</h1>
         <p className="sub">{failed}</p>
         <div className="button-row"><button className="btn primary" onClick={() => setAttempt(attempt + 1)}>Try again</button><button className="btn" onClick={leave}>{device ? 'Leave device mode' : 'Sign out'}</button></div>
       </main>
     )
   }
-  if (!initial) return <main className="welcome" aria-busy="true"><p className="sub">Loading your challenge…</p></main>
+  if (!initial) return <Skeleton />
   return <StoreProvider key={device ? 'device' : userId} backend={backend} initial={initial}><Shell email={user?.email ?? null} onLeave={leave} /></StoreProvider>
 }

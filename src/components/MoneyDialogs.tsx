@@ -4,6 +4,7 @@ import { useStore } from '../state/store'
 import { checkLedger, fromUnits, latestNav, toUnits } from '../lib/ledger'
 import { fmtNav, fmtUnits, inr, paise, parsePositive, rupees } from '../lib/money'
 import { isIsoDate, longDate } from '../lib/dates'
+import { DateField } from './DateField'
 import { Dialog, Field, FormError, Select } from './ui'
 import { useToast } from './Toast'
 import { newTx } from './DayDialog'
@@ -95,7 +96,7 @@ export function TradeDialog({ type, tx, fundId, onClose }: { type: 'invest' | 'r
           </div>
         )}
         <div className="two">
-          <Field label={invest ? 'Investment date' : 'Redemption date'} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+          <DateField label={invest ? 'Investment date' : 'Redemption date'} value={date} max={today} onChange={setDate} />
           <Field label="NAV" prefix="₹" inputMode="decimal" value={nav} onChange={(e) => setNav(e.target.value)} />
         </div>
         <div className="two">
@@ -148,7 +149,7 @@ export function WithdrawDialog({ tx, onClose }: { tx?: Tx; onClose: () => void }
       <form onSubmit={submit} onChange={() => setError(null)} noValidate>
         <div className="two">
           <Field label="Amount" prefix="₹" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <Field label="Date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+          <DateField label="Date" value={date} max={today} onChange={setDate} />
         </div>
         <Field label="Reason (optional)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
         <FormError>{error}</FormError>
@@ -191,7 +192,7 @@ export function ValueDialog({ fundId, onClose }: { fundId: string; onClose: () =
         <div className="two">
           <Field label={mode === 'nav' ? 'NAV' : 'Total value'} prefix="₹" inputMode="decimal" value={input} onChange={(e) => setInput(e.target.value)}
             hint={nav ? (mode === 'nav' ? `Holding worth ${inr(paise(units * nav))}` : `NAV works out to ${fmtNav(nav)}`) : undefined} />
-          <Field label="As of" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+          <DateField label="As of" value={date} max={today} onChange={setDate} />
         </div>
         <FormError>{error}</FormError>
         <div className="actions">

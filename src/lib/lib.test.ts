@@ -15,7 +15,7 @@ const tx = (t: Partial<Tx>): Tx => ({
 })
 const save = (day: number, amount: number, date = '2027-01-10') => tx({ day_number: day, amount, date })
 const data = (transactions: Tx[], extra: Partial<AppData> = {}): AppData => ({
-  challenge: { start_date: '2027-01-01', duration: 365 },
+  challenge: { start_date: '2027-01-01', duration: 365, start_amount: 10, increment: 10 },
   funds: [{ id: F, name: 'Test Liquid Fund', category: 'Liquid' }], transactions, navs: [], ...extra,
 })
 
@@ -23,25 +23,25 @@ describe('targets', () => {
   // Straight from day x ₹10. The original brief listed 12,600 / 31,500 / 49,650 / 77,400 / 1,09,240 for
   // Feb, Apr, Jun, Sep and Dec; those five don't follow the rule, although the yearly total is the same.
   it('derives monthly targets from the daily rule', () => {
-    const days = buildDays({ start_date: '2027-01-01', duration: 365 }, [])
+    const days = buildDays({ start_date: '2027-01-01', duration: 365, start_amount: 10, increment: 10 }, [])
     const months = buildMonths(days)
     expect(months.map((m) => m.target / 100)).toEqual([4960, 12740, 23250, 31650, 42160, 49950, 61070, 70680, 77550, 89590, 95850, 108500])
     expect(months.at(-1)!.cumTarget).toBe(66795000)
-    expect(totalTarget(365)).toBe(66795000)
+    expect(totalTarget({ duration: 365, start_amount: 10, increment: 10 })).toBe(66795000)
     expect(days.at(-1)).toMatchObject({ day: 365, date: '2027-12-31', target: 365000, status: 'pending' })
   })
   it('handles leap years', () => {
     expect(yearSpan('2028-01-01')).toBe(366)
     expect(yearSpan('2027-03-01')).toBe(366)
     expect(yearSpan('2028-03-01')).toBe(365)
-    expect(buildDays({ start_date: '2028-01-01', duration: 365 }, []).at(-1)!.date).toBe('2028-12-30')
-    const full = buildDays({ start_date: '2028-01-01', duration: 366 }, [])
+    expect(buildDays({ start_date: '2028-01-01', duration: 365, start_amount: 10, increment: 10 }, []).at(-1)!.date).toBe('2028-12-30')
+    const full = buildDays({ start_date: '2028-01-01', duration: 366, start_amount: 10, increment: 10 }, [])
     expect(full[59].date).toBe('2028-02-29')
     expect(full.at(-1)!.date).toBe('2028-12-31')
-    expect(totalTarget(366)).toBe(67161000)
+    expect(totalTarget({ duration: 366, start_amount: 10, increment: 10 })).toBe(67161000)
   })
   it('supports a mid-month start', () => {
-    const months = buildMonths(buildDays({ start_date: '2027-04-15', duration: 365 }, []))
+    const months = buildMonths(buildDays({ start_date: '2027-04-15', duration: 365, start_amount: 10, increment: 10 }, []))
     expect(months).toHaveLength(13)
     expect(months.reduce((s, m) => s + m.target, 0)).toBe(66795000)
   })
@@ -49,6 +49,36 @@ describe('targets', () => {
     expect(defaultStart('2026-12-30')).toBe('2027-01-01')
     expect(defaultStart('2027-02-10')).toBe('2027-01-01')
     expect(addDays('2027-12-31', 1)).toBe('2028-01-01')
+  })
+})
+
+describe('custom amounts', () => {
+  const plan = (start_amount: number, increment: number) => ({ start_date: '2027-01-01', duration: 365 as const, start_amount, increment })
+  it('works out every day and total from the first amount and the daily increase', () => {
+    const c = plan(50, 5)
+    const days = buildDays(c, [])
+    expect([days[0], days[1], days[364]].map((d) => d.target / 100)).toEqual([50, 55, 1870])
+    expect(totalTarget(c)).toBe(days.reduce((n, d) => n + d.target, 0))
+    expect(buildMonths(days).at(-1)!.cumTarget).toBe(totalTarget(c))
+  })
+  it('allows a flat amount and paise', () => {
+    expect(totalTarget(plan(100, 0))).toBe(3650000)
+    const c = plan(1.25, 0.1)
+    expect(totalTarget(c)).toBe(buildDays(c, []).reduce((n, d) => n + d.target, 0))
+  })
+  it('judges days and limits by the plan', () => {
+    const d = data([save(1, 50)], { challenge: plan(50, 5) })
+    expect(buildDays(d.challenge!, d.transactions)[0].status).toBe('saved')
+    expect(checkLedger(d)).toBeNull()
+    expect(checkLedger({ ...d, challenge: plan(20, 5) })).toMatch(/Day 1 needs ₹20/)
+  })
+  it('reads older backups as ₹10 and ₹10, and rejects bad amounts', () => {
+    const raw = JSON.parse(toBackup(data([])))
+    delete raw.data.challenge.start_amount
+    delete raw.data.challenge.increment
+    expect(parseBackup(JSON.stringify(raw)).challenge).toMatchObject({ start_amount: 10, increment: 10 })
+    raw.data.challenge.increment = -5
+    expect(() => parseBackup(JSON.stringify(raw))).toThrow(/daily increase/)
   })
 })
 

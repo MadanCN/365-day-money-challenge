@@ -1,6 +1,6 @@
 # 365-Day Money Challenge
 
-Save ₹10 on day 1, ₹20 on day 2, and so on to ₹3,650 on day 365, for a total of ₹6,67,950. Days can be saved in any order, in full or in parts, and the money can be tracked as it moves into mutual funds.
+Save a little more every day for 365 days. The standard plan starts at ₹10 and adds ₹10 a day, for a total of ₹6,67,950; both amounts can be changed. Days can be saved in any order, in full or in parts, and the money can be tracked as it moves into mutual funds.
 
 Built with React, TypeScript, Vite and Supabase. Hosted on Vercel, which deploys every push to `main`.
 
@@ -21,7 +21,7 @@ You can also choose **Use it on this device without an account** on the sign-in 
 
 ## Database
 
-Run `supabase/migrations/20261230000000_money_challenge.sql` once, in the Supabase SQL editor or with `supabase db push`. It creates five tables, a few functions and one scheduled job, all prefixed `mc_` or named `money-challenge`, so they can sit beside another app. Row-level security limits every row to the account that owns it. It runs as one transaction: if anything fails, nothing is created.
+Run the files in `supabase/migrations` once each, in name order, in the Supabase SQL editor or with `supabase db push`. The first creates five tables, a few functions and one scheduled job, all prefixed `mc_` or named `money-challenge`, so they can sit beside another app. Row-level security limits every row to the account that owns it. Each file runs as one transaction: if anything fails, nothing is created.
 
 In Supabase, under **Authentication > URL Configuration**, set the Site URL to the live address. Confirmation and password-reset links go there.
 
@@ -35,7 +35,8 @@ People with an account get one email at 6 PM (or the time set in Settings) on da
 
 ## How amounts are worked out
 
-- A day's target is its day number × ₹10. All sums use whole paise.
+- A day's target = first day's amount + (day − 1) × daily increase. All sums use whole paise.
+- Raising the amounts can turn completed days into partial ones. Amounts can't be lowered below what a day already holds.
 - A day counts as completed only when its savings reach its target. Partial days are counted separately, and passing dates never change a status.
 - Total saved is the sum of savings recorded against days. Investing, redeeming and withdrawing never change it.
 - Saved, not invested = saved + redeemed − invested − withdrawn.
@@ -43,7 +44,7 @@ People with an account get one email at 6 PM (or the time set in Settings) on da
 - Current value uses the latest NAV you entered. If you haven't entered one since your last trade, that trade's NAV is used.
 - Realised gains match redemptions to the oldest units first (FIFO).
 - Average per day = total saved ÷ days since the start date, or since your first saving if that was earlier.
-- A 365-day challenge that contains 29 February ends one day short of a full year. Settings offers a 366th day, which raises the target to ₹6,71,610.
+- A 365-day challenge that contains 29 February ends one day short of a full year. Settings offers a 366th day, which raises the standard target to ₹6,71,610.
 
 ## Where things are
 

@@ -24,6 +24,7 @@ const fmt = (opts: Intl.DateTimeFormatOptions) => {
 }
 export const shortDate = fmt({ day: 'numeric', month: 'short' })
 export const longDate = fmt({ day: 'numeric', month: 'short', year: 'numeric' })
+export const writtenDate = fmt({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 export const fullDate = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const monthYear = fmt({ month: 'long', year: 'numeric' })
 const monthShort = fmt({ month: 'short' })

@@ -1,6 +1,7 @@
-import type { AppData, Fund, NavEntry, Tx, TxType } from './types'
+import { DEFAULT_PLAN, type AppData, type Fund, type NavEntry, type Tx, type TxType } from './types'
 import { isIsoDate } from './dates'
 import { checkLedger } from './ledger'
+import { MAX_INCREMENT, MAX_START } from './challenge'
 
 const APP = '365-day-money-challenge'
 const LABEL: Record<TxType, string> = { saving: 'Saved', withdrawal: 'Withdrawn', invest: 'Invested', redeem: 'Redeemed' }
@@ -36,6 +37,12 @@ export function parseBackup(text: string): AppData {
   const c = d.challenge
   if (!isRec(c) || !isIsoDate(c.start_date) || (c.duration !== 365 && c.duration !== 366)) {
     throw new Error('The backup has no valid challenge start date. Nothing was changed.')
+  }
+  // Backups made before amounts could be chosen have neither value; they used ₹10 and ₹10.
+  const start_amount = c.start_amount ?? DEFAULT_PLAN.start_amount
+  const increment = c.increment ?? DEFAULT_PLAN.increment
+  if (!num(start_amount, 2) || (start_amount as number) > MAX_START || !(increment === 0 || num(increment, 2)) || (increment as number) > MAX_INCREMENT) {
+    throw new Error('The backup has an invalid first amount or daily increase. Nothing was changed.')
   }
   const ids = new Set<string>()
   const id = (v: unknown): v is string => typeof v === 'string' && UUID.test(v) && !ids.has(v) && !!ids.add(v)
@@ -74,7 +81,7 @@ export function parseBackup(text: string): AppData {
     return { id: n.id, fund_id: n.fund_id, date: n.date, nav: n.nav as number }
   })
 
-  const data: AppData = { challenge: { start_date: c.start_date, duration: c.duration }, funds, transactions, navs }
+  const data: AppData = { challenge: { start_date: c.start_date, duration: c.duration, start_amount: start_amount as number, increment: increment as number }, funds, transactions, navs }
   const problem = checkLedger(data)
   if (problem) throw new Error(`The backup doesn't add up. ${problem} Nothing was changed.`)
   return data
