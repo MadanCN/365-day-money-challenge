@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { AppData } from './lib/types'
+import { longDate } from './lib/dates'
 import { accountBackend, deviceBackend } from './lib/backend'
 import { supabase } from './lib/supabase'
 import { StoreProvider, useStore } from './state/store'
@@ -26,7 +27,7 @@ const readPage = (): Page => {
 }
 
 function Shell({ email, onLeave }: { email: string | null; onLeave: () => void }) {
-  const { data, today } = useStore()
+  const { data, today, days } = useStore()
   const [page, setPage] = useState(readPage)
   const [reminder, setReminder] = useReminder()
   const savedToday = data.transactions.some((t) => t.type === 'saving' && t.date === today)
@@ -37,10 +38,11 @@ function Shell({ email, onLeave }: { email: string | null; onLeave: () => void }
     return () => window.removeEventListener('hashchange', go)
   }, [])
   if (!data.challenge) return <Setup onLeave={onLeave} />
+  const now = days.find((d) => d.date === today)
   return (
     <>
-      <header className="topbar">
-        <a href="#challenge" className="brand"><img src="/icon.svg" alt="" width="28" height="28" />365-Day Money Challenge</a>
+      <header className="sidebar">
+        <a href="#challenge" className="brand"><img src="/icon.svg" alt="" width="28" height="28" /><span>365-Day Money Challenge</span></a>
         <nav aria-label="Main">
           {(Object.keys(PAGES) as Page[]).map((p) => (
             <a key={p} href={`#${p}`} aria-current={page === p ? 'page' : undefined}>
@@ -48,6 +50,7 @@ function Shell({ email, onLeave }: { email: string | null; onLeave: () => void }
             </a>
           ))}
         </nav>
+        <p className="side-note">{now ? `Day ${now.day} of ${days.length}` : today < days[0].date ? `Day 1 is ${longDate(days[0].date)}` : 'The year is complete'}</p>
       </header>
       <main className="page">
         {due && <div className="banner"><span>Nothing saved yet today. Any amount from the board will do.</span><button className="link" onClick={dismiss}>Dismiss for today</button></div>}

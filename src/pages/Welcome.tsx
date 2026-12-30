@@ -4,6 +4,8 @@ import { useStore } from '../state/store'
 import type { AppData, Challenge } from '../lib/types'
 import { defaultStart, isIsoDate } from '../lib/dates'
 import { deviceBackend } from '../lib/backend'
+import { DEFAULT_REMINDER, saveEmailReminder } from '../lib/emailReminder'
+import { useToast } from '../components/Toast'
 import { Field, FormError } from '../components/ui'
 import { ChallengeFields } from './Settings'
 
@@ -97,6 +99,11 @@ export function Setup({ onLeave }: { onLeave: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [local, setLocal] = useState<AppData | null>(null)
   const [looked, setLooked] = useState(false)
+  const [remind, setRemind] = useState(true)
+  const toast = useToast()
+  const startReminder = () => {
+    if (kind === 'account') saveEmailReminder({ ...DEFAULT_REMINDER, enabled: remind }).catch(() => toast({ text: "The email reminder wasn't saved. You can turn it on in Settings.", tone: 'error' }))
+  }
   if (!looked) {
     setLooked(true)
     if (kind === 'account') void deviceBackend().load().then((d) => d.challenge && setLocal(d)).catch(() => {})
@@ -109,12 +116,17 @@ export function Setup({ onLeave }: { onLeave: () => void }) {
       <form className="panel" onSubmit={(e) => {
         e.preventDefault()
         if (!isIsoDate(c.start_date)) return setError('Choose a start date.')
-        setError(saveChallenge(c))
+        const problem = saveChallenge(c)
+        setError(problem)
+        if (!problem) startReminder()
       }}>
         <ChallengeFields value={c} onChange={setC} />
+        {kind === 'account' && (
+          <label className="check"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} /><span>Email me at 6 PM on days I haven't saved</span></label>
+        )}
         <FormError>{error}</FormError>
         <button className="btn primary block">Start the challenge</button>
-        {local && <button type="button" className="btn block" onClick={() => replaceAll(local)}>Copy the {local.transactions.length} transactions from this device</button>}
+        {local && <button type="button" className="btn block" onClick={() => { replaceAll(local); startReminder() }}>Copy the {local.transactions.length} transactions from this device</button>}
       </form>
       <button className="link" onClick={onLeave}>{kind === 'account' ? 'Sign out' : 'Sign in instead'}</button>
     </main>

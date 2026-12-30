@@ -20,10 +20,16 @@ export function Investments() {
     <>
       <h1>Investments</h1>
       <section className="money-map" aria-label="Where your money is">
-        <div><h2>Saved, not invested</h2><strong>{inr(p.cash)}</strong><p>In your savings account</p></div>
-        <div><h2>Invested in funds</h2><strong>{inr(p.invested)}</strong><p>What the units you hold cost</p></div>
-        <div><h2>Current value</h2><strong>{inr(p.value)}</strong><p>Those units at your latest NAV</p></div>
-        <div className="total"><h2>Total net savings</h2><strong>{inr(p.net)}</strong><p>Not invested + current value</p></div>
+        <div className="net"><h2>Total net savings</h2><strong>{inr(p.net)}</strong></div>
+        <div className="split" aria-hidden="true">
+          {p.cash > 0 && <span className="cash" style={{ flexGrow: p.cash }} />}
+          {p.value > 0 && <span className="fund" style={{ flexGrow: p.value }} />}
+        </div>
+        <dl>
+          <div><dt><i className="cash" />Saved, not invested</dt><dd>{inr(p.cash)}</dd></div>
+          <div><dt><i className="fund" />Current value of funds</dt><dd>{inr(p.value)}</dd></div>
+          <div><dt>Invested in those funds</dt><dd>{inr(p.invested)}</dd></div>
+        </dl>
       </section>
       <div className="button-row">
         <button className="btn primary" onClick={() => setOpen({ kind: 'invest' })} disabled={p.cash <= 0}>Move savings into a fund</button>
@@ -32,7 +38,7 @@ export function Investments() {
       </div>
       <section className="panel">
         <h2>Gains and losses</h2>
-        <dl className="stats inline">
+        <dl className="figures">
           <div><dt>Total invested so far</dt><dd>{inr(p.investedGross)}</dd></div>
           <div><dt>Total redeemed</dt><dd>{inr(p.redeemed)}</dd></div>
           <div><dt>Unrealised</dt><dd><Gain paise={p.unrealised}>{signedInr(p.unrealised)}</Gain></dd></div>

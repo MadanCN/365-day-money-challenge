@@ -3,12 +3,15 @@ import type { Day } from '../lib/challenge'
 import { inr } from '../lib/money'
 import { shortDate } from '../lib/dates'
 
-/** Hand-drawn scratch strokes. Neighbouring tiles use different ones so the board doesn't look stamped. */
+/**
+ * Scratch strokes. Neighbouring passes overlap, so the middle is clean and readable, and the
+ * turns stop short of the sides, which leaves a ragged edge of foil. Neighbours use different ones.
+ */
 const STROKES = [
-  'M-6 12 L104 4 L-4 30 L106 22 L-6 50 L104 42 L-4 70 L106 60 L-6 88 L104 80 L10 100',
-  'M106 8 L-4 14 L104 26 L-6 36 L106 46 L-4 56 L104 66 L-6 76 L106 84 L-4 96 L90 100',
-  'M-6 4 L106 14 L-4 24 L104 36 L-6 44 L106 56 L-4 64 L104 76 L-6 84 L106 96',
-  'M106 2 L-6 20 L104 24 L-4 42 L106 44 L-6 62 L104 66 L-4 82 L106 86 L4 100',
+  'M9 9 L93 7 L7 24 L95 25 L10 41 L91 42 L6 58 L94 59 L9 75 L92 76 L8 92 L94 92',
+  'M92 8 L6 10 L95 25 L9 27 L92 42 L7 44 L94 59 L10 60 L91 76 L6 77 L93 92 L9 92',
+  'M7 8 L95 10 L10 26 L92 25 L6 43 L94 41 L9 60 L91 59 L7 77 L95 75 L10 92 L92 92',
+  'M94 9 L9 7 L91 26 L6 25 L94 43 L10 42 L93 58 L7 60 L95 75 L9 77 L91 92 L6 91',
 ]
 const LABEL = { pending: 'Pending', partial: 'Partially saved', saved: 'Saved' } as const
 
@@ -29,7 +32,7 @@ export const Tile = memo(function Tile({ d, isToday, fresh, onOpen }: Props) {
           <path d={STROKES[(d.day * 7) % 4]} pathLength={100} style={{ strokeDasharray: `${share} 200` }} />
         </svg>
       )}
-      <span className="t-top"><b data-n={d.day}>Day {d.day}</b><span>{shortDate(d.date)}</span></span>
+      <span className="t-top"><span data-n={d.day} className="t-day">Day {d.day}</span><span className="t-date">{shortDate(d.date)}</span></span>
       <span className="t-amt">{inr(d.target)}</span>
       <span className="t-status">
         {d.status === 'saved' && <><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5L5 9.5L10 3" /></svg>{inr(d.saved)} saved</>}

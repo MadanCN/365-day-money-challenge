@@ -94,7 +94,7 @@ export function Meter({ value, max, label }: { value: number; max: number; label
   const w = max > 0 ? Math.min(100, (value / max) * 100) : 0
   return (
     <div className="meter" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(w)}>
-      <span style={{ width: `${w}%` }} />
+      <span style={{ transform: `scaleX(${w / 100})` }} />
     </div>
   )
 }

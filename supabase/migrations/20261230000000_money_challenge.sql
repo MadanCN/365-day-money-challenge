@@ -1,3 +1,5 @@
+begin;
+
 -- 365-Day Money Challenge. All objects are prefixed mc_ so they can share a
 -- Supabase project with other apps without touching their tables.
 
@@ -51,6 +53,15 @@ create table public.mc_nav_entries (
   unique (user_id, fund_id, date)
 );
 
+create table public.mc_reminders (
+  user_id       uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  enabled       boolean not null default true,
+  send_at       time not null default '18:00',
+  timezone      text not null default 'Asia/Kolkata'
+                check (('2000-01-01 00:00+00'::timestamptz at time zone timezone) is not null),
+  last_sent_on  date
+);
+
 create index mc_transactions_user_date_idx on public.mc_transactions (user_id, date);
 create index mc_transactions_user_fund_idx on public.mc_transactions (user_id, fund_id);
 
@@ -58,6 +69,7 @@ alter table public.mc_challenges   enable row level security;
 alter table public.mc_funds        enable row level security;
 alter table public.mc_transactions enable row level security;
 alter table public.mc_nav_entries  enable row level security;
+alter table public.mc_reminders    enable row level security;
 
 create policy "Own rows" on public.mc_challenges   for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
@@ -68,9 +80,17 @@ create policy "Own rows" on public.mc_transactions for all to authenticated
 create policy "Own rows" on public.mc_nav_entries  for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-revoke all on public.mc_challenges, public.mc_funds, public.mc_transactions, public.mc_nav_entries from anon;
+create policy "Own rows" on public.mc_reminders    for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+revoke all on public.mc_challenges, public.mc_funds, public.mc_transactions, public.mc_nav_entries, public.mc_reminders
+  from anon, authenticated;
 grant select, insert, update, delete
   on public.mc_challenges, public.mc_funds, public.mc_transactions, public.mc_nav_entries to authenticated;
+-- last_sent_on belongs to the schedule, so users can't write it.
+grant select, delete on public.mc_reminders to authenticated;
+grant insert (user_id, enabled, send_at, timezone), update (user_id, enabled, send_at, timezone)
+  on public.mc_reminders to authenticated;
 
 -- Restore a backup, or reset, in one transaction: either everything is
 -- replaced or nothing changes. Runs with the caller's own permissions.
@@ -116,3 +136,67 @@ $$;
 
 revoke all on function public.mc_replace_all(jsonb) from public, anon;
 grant execute on function public.mc_replace_all(jsonb) to authenticated;
+
+-- Daily email reminder ------------------------------------------------------
+-- Every five minutes the schedule looks for people whose reminder time has just passed on a day
+-- with nothing saved. Only then does it call the money-challenge-reminder Edge Function, which
+-- sends the email. The two share a random token that never leaves the database and the call.
+
+create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_cron;
+
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'mc_cron_token',
+  'Lets the schedule call the money-challenge reminder function');
+
+create function public.mc_due_list()
+returns table (user_id uuid, email text, local_date date, day_number int, day_saved numeric, total_saved numeric)
+language sql stable security definer set search_path = ''
+as $$
+  select r.user_id, u.email::text, l.d, l.d - c.start_date + 1,
+    coalesce((select sum(t.amount) from public.mc_transactions t
+              where t.user_id = r.user_id and t.type = 'saving' and t.day_number = l.d - c.start_date + 1), 0),
+    coalesce((select sum(t.amount) from public.mc_transactions t where t.user_id = r.user_id and t.type = 'saving'), 0)
+  from public.mc_reminders r
+  join public.mc_challenges c on c.user_id = r.user_id
+  join auth.users u on u.id = r.user_id and u.email_confirmed_at is not null
+  cross join lateral (select (now() at time zone r.timezone)::date as d, (now() at time zone r.timezone)::time as t) l
+  where r.enabled
+    and r.last_sent_on is distinct from l.d
+    and l.t >= r.send_at and l.t - r.send_at < interval '1 hour'
+    and l.d between c.start_date and c.start_date + c.duration - 1
+    and not exists (select 1 from public.mc_transactions t
+                    where t.user_id = r.user_id and t.type = 'saving' and t.date = l.d)
+$$;
+revoke all on function public.mc_due_list() from public, anon, authenticated, service_role;
+
+create function public.mc_reminders_due(token text)
+returns table (user_id uuid, email text, local_date date, day_number int, day_saved numeric, total_saved numeric)
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if token is distinct from (select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'mc_cron_token') then
+    raise exception 'Not allowed';
+  end if;
+  return query select * from public.mc_due_list();
+end;
+$$;
+revoke all on function public.mc_reminders_due(text) from public, anon, authenticated;
+grant execute on function public.mc_reminders_due(text) to service_role;
+
+create function public.mc_reminder_sent(uid uuid, sent_on date)
+returns void language sql security definer set search_path = ''
+as $$ update public.mc_reminders set last_sent_on = sent_on where user_id = uid $$;
+revoke all on function public.mc_reminder_sent(uuid, date) from public, anon, authenticated;
+grant execute on function public.mc_reminder_sent(uuid, date) to service_role;
+
+-- Change this address if you use a different Supabase project.
+select cron.schedule('money-challenge-reminders', '*/5 * * * *', $cron$
+  select net.http_post(
+    url := 'https://xxrrzeuwbeoviprjttou.supabase.co/functions/v1/money-challenge-reminder',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token',
+      (select decrypted_secret from vault.decrypted_secrets where name = 'mc_cron_token')),
+    timeout_milliseconds := 20000)
+  where exists (select 1 from public.mc_due_list())
+$cron$);
+
+commit;

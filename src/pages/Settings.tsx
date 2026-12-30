@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../state/store'
 import { EMPTY, type AppData, type Challenge } from '../lib/types'
 import { download, parseBackup, toBackup, toCsv } from '../lib/backup'
@@ -8,6 +8,7 @@ import { totalTarget } from '../lib/challenge'
 import { Confirm, Field, FormError } from '../components/ui'
 import { useToast } from '../components/Toast'
 import type { Reminder } from '../state/reminder'
+import { DEFAULT_REMINDER, loadEmailReminder, saveEmailReminder, type EmailReminder } from '../lib/emailReminder'
 
 /** Start date plus the leap-day choice, shared by first-time setup and settings. */
 export function ChallengeFields({ value, onChange }: { value: Challenge; onChange: (c: Challenge) => void }) {
@@ -30,6 +31,41 @@ export function ChallengeFields({ value, onChange }: { value: Challenge; onChang
         </label>
       )}
     </>
+  )
+}
+
+function EmailReminderPanel({ email }: { email: string }) {
+  const toast = useToast()
+  const [r, setR] = useState<EmailReminder | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    loadEmailReminder().then((x) => live && setR(x)).catch((e: Error) => live && setError(e.message))
+    return () => { live = false }
+  }, [])
+  const save = async (next: EmailReminder) => {
+    const before = r
+    setR(next)
+    setError(null)
+    try {
+      await saveEmailReminder(next)
+      toast({ text: next.enabled ? `Email reminder set for ${next.send_at}` : 'Email reminder turned off' })
+    } catch (e) {
+      setR(before)
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <section className="panel">
+      <h2>Email reminder</h2>
+      <label className="check">
+        <input type="checkbox" disabled={!r} checked={r?.enabled ?? false} onChange={(e) => void save({ ...(r ?? DEFAULT_REMINDER), enabled: e.target.checked })} />
+        <span>Email me when I haven't saved anything that day</span>
+      </label>
+      {r?.enabled && <Field label="Send at" type="time" value={r.send_at} onChange={(e) => e.target.value && void save({ ...r, send_at: e.target.value })} />}
+      <p className="hint">Goes to {email}, once a day at most, and only while the challenge is running.</p>
+      <FormError>{error}</FormError>
+    </section>
   )
 }
 
@@ -70,8 +106,9 @@ export function Settings({ email, onLeave, reminder, setReminder }: {
           <button className="btn primary" disabled={!changed}>Save dates</button>
         </form>
       </section>
+      {kind === 'account' && email && <EmailReminderPanel email={email} />}
       <section className="panel">
-        <h2>Daily reminder</h2>
+        <h2>Reminder on this device</h2>
         <label className="check"><input type="checkbox" checked={reminder.on} onChange={(e) => toggleReminder(e.target.checked)} /><span>Remind me when I haven't saved anything that day</span></label>
         {reminder.on && <Field label="Remind me at" type="time" value={reminder.time} onChange={(e) => e.target.value && setReminder({ ...reminder, time: e.target.value })} />}
         <p className="hint">Stored on this device only. It appears while the app is open in a tab; it can't reach you when the app is closed.</p>

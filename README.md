@@ -21,9 +21,17 @@ You can also choose **Use it on this device without an account** on the sign-in 
 
 ## Database
 
-Run `supabase/migrations/20261230000000_money_challenge.sql` once, in the Supabase SQL editor or with `supabase db push`. It creates four tables and one function, all prefixed `mc_`, so they can sit beside another app's tables. Row-level security limits every row to the account that owns it.
+Run `supabase/migrations/20261230000000_money_challenge.sql` once, in the Supabase SQL editor or with `supabase db push`. It creates five tables, a few functions and one scheduled job, all prefixed `mc_` or named `money-challenge`, so they can sit beside another app. Row-level security limits every row to the account that owns it. It runs as one transaction: if anything fails, nothing is created.
 
 In Supabase, under **Authentication > URL Configuration**, set the Site URL to the live address. Confirmation and password-reset links go there.
+
+## Email reminder
+
+People with an account get one email at 6 PM (or the time set in Settings) on days with nothing saved, while the challenge is running.
+
+1. The migration schedules a check every five minutes. It calls the Edge Function only when someone is due.
+2. Deploy `supabase/functions/money-challenge-reminder` with JWT verification off. The function checks its own token.
+3. Add the Edge Function secret `MC_RESEND_API_KEY`: a Resend key with sending access. `MC_FROM` and `MC_APP_URL` are optional overrides.
 
 ## How amounts are worked out
 

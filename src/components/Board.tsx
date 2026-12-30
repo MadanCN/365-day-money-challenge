@@ -3,7 +3,7 @@ import { useStore } from '../state/store'
 import type { Day, DayStatus } from '../lib/challenge'
 import { inr, pct } from '../lib/money'
 import { monthLabel, weekday } from '../lib/dates'
-import { Meter, Segmented, Select } from './ui'
+import { Segmented, Select } from './ui'
 import { Tile } from './Tile'
 
 type Filter = 'all' | DayStatus
@@ -39,7 +39,7 @@ export function Board({ fresh, onOpen, onPick }: { fresh: number | null; onOpen:
   return (
     <section className="board" aria-labelledby="board-title">
       <div className="board-head">
-        <h2 id="board-title">Challenge board</h2>
+        <h2 id="board-title">All {days.length} days</h2>
         <div className="board-buttons">
           {days.some((d) => d.date === today) && <button className="btn" onClick={goToday}>Go to today</button>}
           <button className="btn primary" onClick={onPick} disabled={!summary.pending}>Pick a day for me</button>
@@ -47,7 +47,7 @@ export function Board({ fresh, onOpen, onPick }: { fresh: number | null; onOpen:
       </div>
       <div className="toolbar">
         <input
-          type="search" aria-label="Search by day or amount" placeholder="Search day 45 or ₹450" value={query}
+          type="search" aria-label="Search by day or amount" placeholder="Day or amount" value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <Segmented<Filter>
@@ -77,8 +77,8 @@ export function Board({ fresh, onOpen, onPick }: { fresh: number | null; onOpen:
           <section key={m.key} className="month" aria-labelledby={`m-${m.key}`}>
             <header>
               <h3 id={`m-${m.key}`}>{monthLabel(m.key)}</h3>
-              <Meter value={m.saved} max={m.target} label={`${monthLabel(m.key)} progress`} />
-              <p>{inr(m.saved)} of {inr(m.target)} <span>{pct(m.saved, m.target)}</span></p>
+              <p>{m.completed} of {m.days} days</p>
+              <p className="m-sum">{inr(m.saved)} of {inr(m.target)}<span>{pct(m.saved, m.target)}</span></p>
             </header>
             {view === 'tiles' ? <div className="tiles">{list.map(tile)}</div> : (
               <div className="calendar">
